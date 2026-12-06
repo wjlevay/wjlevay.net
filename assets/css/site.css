@@ -265,6 +265,50 @@
 	margin-inline: auto;
 }
 
+.wj-collections-all-items {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 1rem 1.5rem;
+	align-items: end;
+	padding-bottom: 0.4rem;
+	border-bottom: 1px solid rgba(58, 38, 26, 0.12);
+}
+
+.wj-collections-all-items__copy {
+	display: grid;
+	gap: 0.3rem;
+}
+
+.wj-collections-all-items__copy h2 {
+	margin: 0;
+	font-size: clamp(1.5rem, 2vw, 2.1rem);
+	line-height: 0.98;
+	letter-spacing: -0.04em;
+}
+
+.wj-collections-all-items__copy p:last-child {
+	margin: 0;
+	max-width: 38rem;
+	color: rgba(24, 19, 22, 0.72);
+	font-size: 1rem;
+	line-height: 1.55;
+}
+
+.wj-collections-all-items__link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0.72rem 1rem;
+	border: 1px solid rgba(58, 38, 26, 0.12);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.78);
+	font-size: 0.82rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-decoration: none;
+	text-transform: uppercase;
+}
+
 .wj-collection-section {
 	display: grid;
 	gap: 1.15rem;
@@ -1767,6 +1811,11 @@
 	.wj-collection-section {
 		padding: 0;
 		gap: 1rem;
+	}
+
+	.wj-collections-all-items {
+		grid-template-columns: 1fr;
+		align-items: start;
 	}
 
 	.wj-collection-section__intro h2 {

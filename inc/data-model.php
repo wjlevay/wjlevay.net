@@ -301,6 +301,43 @@ function wj_backfill_item_date_schema(): void {
 }
 add_action('init', 'wj_backfill_item_date_schema', 30);
 
+/**
+ * Query args that order collection items by item_sort_date without dropping undated items.
+ *
+ * A plain `meta_key` + `orderby => meta_value` becomes an INNER JOIN, which silently excludes every
+ * item that has no item_sort_date. Instead this sets the custom `wj_sort_by_date` query var, which
+ * wj_sort_by_date_clauses() turns into a LEFT JOIN on that one key: undated items stay in the result
+ * and sort after dated ones in either direction, with title as the tie-breaker. Any meta_query
+ * (e.g. the year filter) is left untouched.
+ *
+ * @param string $order ASC or DESC.
+ */
+function wj_sort_date_order_args(string $order): array {
+	return [
+		'wj_sort_by_date'  => 'ASC' === strtoupper($order) ? 'ASC' : 'DESC',
+		// get_posts() suppresses filters by default; the ordering lives in a posts_clauses filter.
+		'suppress_filters' => false,
+	];
+}
+
+function wj_sort_by_date_clauses(array $clauses, WP_Query $query): array {
+	$order = $query->get('wj_sort_by_date');
+	if (!in_array($order, ['ASC', 'DESC'], true)) {
+		return $clauses;
+	}
+
+	global $wpdb;
+	$clauses['join'] .= $wpdb->prepare(
+		" LEFT JOIN {$wpdb->postmeta} AS wj_sort_date ON (wj_sort_date.post_id = {$wpdb->posts}.ID AND wj_sort_date.meta_key = %s)",
+		'item_sort_date'
+	);
+	$clauses['orderby'] = "(wj_sort_date.meta_value IS NULL OR wj_sort_date.meta_value = '') ASC, "
+		. "wj_sort_date.meta_value {$order}, {$wpdb->posts}.post_title ASC";
+
+	return $clauses;
+}
+add_filter('posts_clauses', 'wj_sort_by_date_clauses', 10, 2);
+
 function wj_remove_redundant_subject_terms(int $post_id): void {
 	$subject_terms = wp_get_post_terms($post_id, 'item_tag');
 	if (is_wp_error($subject_terms) || !$subject_terms) {
@@ -450,18 +487,18 @@ function wj_filter_collection_queries(WP_Query $query): void {
 			break;
 		case 'year_asc':
 		case 'date_asc':
-			$query->set('meta_key', 'item_sort_date');
-			$query->set('orderby', 'meta_value');
-			$query->set('order', 'ASC');
+			foreach (wj_sort_date_order_args('ASC') as $key => $value) {
+				$query->set($key, $value);
+			}
 			break;
 		case 'recent':
 			$query->set('orderby', 'date');
 			$query->set('order', 'DESC');
 			break;
 		default:
-			$query->set('meta_key', 'item_sort_date');
-			$query->set('orderby', 'meta_value');
-			$query->set('order', 'DESC');
+			foreach (wj_sort_date_order_args('DESC') as $key => $value) {
+				$query->set($key, $value);
+			}
 	}
 }
 add_action('pre_get_posts', 'wj_filter_collection_queries');

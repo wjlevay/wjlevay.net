@@ -373,18 +373,14 @@ function wj_get_context_item_ids(array $filters): array {
 			$query_args['order'] = 'DESC';
 			break;
 		case 'date_asc':
-			$query_args['meta_key'] = 'item_sort_date';
-			$query_args['orderby'] = 'meta_value';
-			$query_args['order'] = 'ASC';
+			$query_args = array_merge($query_args, wj_sort_date_order_args('ASC'));
 			break;
 		case 'recent':
 			$query_args['orderby'] = 'date';
 			$query_args['order'] = 'DESC';
 			break;
 		default:
-			$query_args['meta_key'] = 'item_sort_date';
-			$query_args['orderby'] = 'meta_value';
-			$query_args['order'] = 'DESC';
+			$query_args = array_merge($query_args, wj_sort_date_order_args('DESC'));
 			break;
 	}
 
@@ -408,9 +404,7 @@ function wj_get_collection_fallback_ids(int $post_id): array {
 			'no_found_rows'          => true,
 			'update_post_meta_cache' => false,
 			'update_post_term_cache' => false,
-			'meta_key'               => 'item_sort_date',
-			'orderby'                => 'meta_value',
-			'order'                  => 'DESC',
+			...wj_sort_date_order_args('DESC'),
 			'tax_query'              => [
 				[
 					'taxonomy' => 'collection',
@@ -518,6 +512,17 @@ function wj_render_collections_index(): string {
 	ob_start();
 	?>
 	<div class="wj-collection-sections">
+		<?php $items_archive = get_post_type_archive_link('collection_item'); ?>
+		<?php if ($items_archive) : ?>
+			<div class="wj-collections-all-items">
+				<div class="wj-collections-all-items__copy">
+					<p class="wj-eyebrow"><?php esc_html_e('Browse Across Everything', 'twentytwentyfive-child'); ?></p>
+					<h2><?php esc_html_e('All items', 'twentytwentyfive-child'); ?></h2>
+					<p><?php esc_html_e('Search and filter across all collections from one place.', 'twentytwentyfive-child'); ?></p>
+				</div>
+				<a class="wj-collections-all-items__link" href="<?php echo esc_url($items_archive); ?>"><?php esc_html_e('Browse all items', 'twentytwentyfive-child'); ?></a>
+			</div>
+		<?php endif; ?>
 		<?php foreach ($terms as $term) : ?>
 			<?php
 			$link = get_term_link($term);
@@ -543,11 +548,7 @@ function wj_render_collections_index(): string {
 					'no_found_rows'          => true,
 					'update_post_meta_cache' => false,
 					'update_post_term_cache' => true,
-					'meta_key'               => 'item_sort_date',
-					'orderby'                => [
-						'meta_value' => 'DESC',
-						'date'       => 'DESC',
-					],
+					...wj_sort_date_order_args('DESC'),
 					'tax_query'              => [
 						[
 							'taxonomy' => 'collection',

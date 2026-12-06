@@ -54,6 +54,32 @@ That script:
 - writes a manual-review CSV to `staging/tumblr-review/<slug>/review/<slug>-review.csv`
 - writes a tag frequency report to `staging/tumblr-review/<slug>/review/<slug>-tag-report.txt`
 
+There is also a photographed-objects review-stage script (built for the T-Shirt Archive):
+
+```bash
+python3 scripts/build_tshirt_review.py \
+  --source "/mnt/c/Users/<you>/Dropbox/Digital Collections/T-Shirt Archive" \
+  --staging staging/dropbox-review/t-shirts \
+  --manifest staging/dropbox-review/t-shirts/review/t-shirts-manifest.json
+```
+
+The manifest groups source photos into items and views (`front`, `back`, `detail`, `tag`, `worn`, `alternate`). It also sets manual rotation, optional crop and white balance on/off, and holds first-pass metadata. For each view the script:
+
+- applies EXIF orientation plus the manual rotation and crop
+- picks the sharpest frame when a view lists several near-duplicate candidates
+- applies a capped white-point (white balance) correction and a gentle levels stretch
+- writes `processed/<slug>_<view>.jpg`, with the long edge capped at 3000px
+
+It also writes `review/t-shirts-review.csv` (importer columns plus status, source files, processing steps and review notes), `review/t-shirts-import.csv` (new items only) and contact sheets for visual QA. Re-run with `--only slug1,slug2` after editing the manifest to reprocess specific items. Then import:
+
+```bash
+# the command is registered as import_items (underscore); use absolute container paths under ddev
+B=/var/www/html/wp/wp-content/themes/twentytwentyfive-child/staging/dropbox-review/t-shirts
+ddev wp wj import_items $B/review/t-shirts-import.csv --images-base=$B
+```
+
+**The T-shirt originals have been deleted (December 2026).** The processed JPGs are now the archive copies in `Dropbox/Digital Collections/T-Shirt Archive`, and `item_dropbox_path` points to them. The manifest's `sources` list freezes the original filenames, so the source numbers in `views` and the provenance in `source_files` still resolve. Images can no longer be reprocessed. Metadata edits to the manifest still work: regenerate the CSVs with `--only __csv_only__`. Items with status `existing:<id>` (shirts already on the live site) are left out of the import CSV.
+
 ## Optional OpenAI enrichment pass
 
 If you want image-based metadata suggestions after the Dropbox review CSV is generated, create a local `.env` file from `.env.example`:
