@@ -29,18 +29,26 @@ function wj_theme_enqueue_assets(): void {
 		$style_version
 	);
 
-	wp_enqueue_script(
-		'open-seadragon',
-		'https://cdn.jsdelivr.net/npm/openseadragon@5.0.1/build/openseadragon/openseadragon.min.js',
-		[],
-		'5.0.1',
-		true
-	);
+	// The deep-zoom viewer is only used on item pages (or where the [item_viewer] shortcode appears);
+	// app.js skips viewer setup when OpenSeadragon is absent.
+	$needs_viewer = is_singular('collection_item')
+		|| (is_singular() && has_shortcode((string) get_post_field('post_content', get_queried_object_id()), 'item_viewer'));
+	$app_deps = [];
+	if ($needs_viewer) {
+		wp_enqueue_script(
+			'open-seadragon',
+			'https://cdn.jsdelivr.net/npm/openseadragon@5.0.1/build/openseadragon/openseadragon.min.js',
+			[],
+			'5.0.1',
+			true
+		);
+		$app_deps[] = 'open-seadragon';
+	}
 
 	wp_enqueue_script(
 		'wj-theme-app',
 		get_stylesheet_directory_uri() . '/assets/js/app.js',
-		['open-seadragon'],
+		$app_deps,
 		$script_version,
 		true
 	);

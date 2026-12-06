@@ -994,7 +994,10 @@ function wj_render_item_viewer(): string {
 			data-modal-target="<?php echo esc_attr($viewer_id . '-modal'); ?>"
 			aria-label="<?php esc_attr_e('Open image viewer', 'twentytwentyfive-child'); ?>"
 		>
-			<img src="<?php echo esc_url($primary_image); ?>" alt="">
+			<?php
+			// Responsive (srcset) image instead of the full-size file: this button is the main image on phones.
+			echo wp_get_attachment_image($image_ids[0], 'large', false, ['sizes' => '100vw']);
+			?>
 			<span class="wj-mobile-viewer-trigger__hint"><?php esc_html_e('Tap to enlarge', 'twentytwentyfive-child'); ?></span>
 		</button>
 		<div
@@ -1034,7 +1037,9 @@ function wj_render_item_viewer(): string {
 				<img
 					class="wj-viewer-modal__image"
 					src="<?php echo esc_url($primary_image); ?>"
-					alt=""
+					alt="<?php echo esc_attr(wj_item_image_alt($image_ids[0])); ?>"
+					loading="lazy"
+					decoding="async"
 					data-wj-modal-image
 				>
 			</div>

@@ -216,15 +216,44 @@ function wj_output_item_jsonld(): void {
 			$schema['bookFormat'] = $materials;
 		}
 	} else {
-		$agents = wj_get_schema_term_names($post_id, 'agent');
-		if ($agents) {
-			$schema['about'] = array_map(
-				static fn($name) => [
+		$agent_terms = get_the_terms($post_id, 'agent');
+		$agents = [];
+		if ($agent_terms && !is_wp_error($agent_terms)) {
+			foreach ($agent_terms as $term) {
+				$agent = [
 					'@type' => 'Thing',
-					'name'  => $name,
-				],
-				$agents
-			);
+					'name'  => $term->name,
+				];
+				// Only IDs saved on purpose; see wj_get_wikidata_entity_for_term().
+				$wikidata_id = (string) get_term_meta($term->term_id, 'wikidata_id', true);
+				if ($wikidata_id) {
+					$agent['sameAs'] = 'https://www.wikidata.org/wiki/' . $wikidata_id;
+				}
+				$agents[] = $agent;
+			}
+		}
+		if ($agents) {
+			$schema['about'] = $agents;
+		}
+
+		// A ticket stub documents a concert or show: describe that event too.
+		if ($collection && 'ticket-stubs-and-flyers' === $collection->slug && $sort_date) {
+			$event = [
+				'@type'     => 'Event',
+				'name'      => get_the_title($post_id),
+				'startDate' => $sort_date,
+			];
+			$venues = wj_get_schema_term_names($post_id, 'venue');
+			if ($venues) {
+				$event['location'] = [
+					'@type' => 'Place',
+					'name'  => $venues[0],
+				];
+				if ($locations) {
+					$event['location']['address'] = $locations[0];
+				}
+			}
+			$schema['about'][] = $event;
 		}
 	}
 

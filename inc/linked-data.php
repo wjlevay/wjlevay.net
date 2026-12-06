@@ -8,11 +8,9 @@ if (!defined('ABSPATH')) {
 }
 
 function wj_get_wikidata_entity_for_term(WP_Term $term): array {
+	// Only show linked data for an ID that was saved on purpose. A live search by name guessed
+	// wrong for generic names (a band called "Vent" was matched to a family name).
 	$wikidata_id = get_term_meta($term->term_id, 'wikidata_id', true);
-	if (!$wikidata_id) {
-		$wikidata_id = wj_lookup_wikidata_id_for_term($term);
-	}
-
 	if (!$wikidata_id) {
 		return [];
 	}
@@ -104,10 +102,7 @@ function wj_lookup_wikidata_id_for_term(WP_Term $term): string {
 			break;
 		}
 	}
-
-	if (!$match) {
-		$match = (string) ($results[0]['id'] ?? '');
-	}
+	// No fallback to the first search result: a near match is usually something else.
 
 	if ($match) {
 		set_transient($cache_key, $match, WEEK_IN_SECONDS);
