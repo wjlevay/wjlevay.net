@@ -1,12 +1,11 @@
 # Collections ingest
 
-The theme now includes three WP-CLI commands:
+The theme includes three WP-CLI commands:
 
 ```bash
 wp wj make-import-template /tmp/wj-import.csv --with-sample
 wp wj import-items docs/sample-import.csv --images-base=/absolute/path/to/Dropbox
 wp wj import-omeka /path/to/omeka-export.csv
-wp wj migrate-legacy --dry-run
 ```
 
 There is also a Dropbox review-stage script for raw shared folders:
@@ -241,33 +240,10 @@ Current Omeka mapping:
 
 Re-running `wp wj import-omeka ...` is safe for already-imported records because the command skips items that already match by Omeka `Item Id` or `Item URI`.
 
-## Legacy migration
-
-`wp wj migrate-legacy` migrates old `ticket_stub` and `t_shirt` posts into `collection_item` posts.
-
-Mapping rules:
-
-- `ticket_stub` becomes collection `Ticket Stubs & Flyers`
-- `t_shirt` becomes collection `T-Shirts`
-- old `artist` terms map to new `agent`
-- old core tags map to new `item_tag`
-- `ticket_venue` maps to `venue`
-- `ticket_location` maps to `location`
-- `ticket_date` maps to `item_date_display`
-- `ticket_date` also derives `item_sort_date`
-- `shirt_year` derives `item_sort_date` and `item_year`
-- old `gallery_ids` maps to `item_gallery_ids`
-- featured images are retained
-- legacy source post ID/type are stored in `_wj_legacy_post_id` and `_wj_legacy_post_type`
-
-By default, legacy posts are set to draft after migration. Use `--keep-legacy` to leave them published.
-
 ## Recommended workflow
 
-1. Run `wp wj migrate-legacy --dry-run`.
-2. Run `wp wj migrate-legacy` after reviewing the output.
-3. Export structured metadata from Omeka or ResourceSpace to CSV.
-4. Generate a fresh CSV template with `wp wj make-import-template`.
-5. Map source columns into the schema above.
-6. Import images and rows with `wp wj import-items ...`.
-7. Add `wikidata_id` values to agent terms where linked-data enrichment is desired.
+1. Export structured metadata from Omeka or ResourceSpace to CSV.
+2. Generate a fresh CSV template with `wp wj make-import-template`.
+3. Map source columns into the schema above.
+4. Import images and rows with `wp wj import-items ...`.
+5. Add `wikidata_id` values to agent terms where linked-data enrichment is desired.

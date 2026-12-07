@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI importer, exporter, and migrator for collection items.
+ * WP-CLI importer for collection items.
  */
 
 if (!defined('ABSPATH')) {
@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
 
 if (defined('WP_CLI') && WP_CLI) {
 	/**
-	 * Imports collection items from CSV and migrates legacy content.
+	 * Imports collection items from CSV and Omeka exports.
 	 */
 	class WJ_Collections_Importer_Command {
 		private const CSV_HEADERS = [
@@ -265,117 +265,6 @@ if (defined('WP_CLI') && WP_CLI) {
 			WP_CLI::success('Import template written to ' . $file);
 		}
 
-		/**
-		 * Migrates legacy ticket stubs and t-shirts into collection items.
-		 *
-		 * ## OPTIONS
-		 *
-		 * [--dry-run]
-		 * : Show what would be migrated without writing changes.
-		 *
-		 * [--keep-legacy]
-		 * : Leave legacy posts published instead of setting them to draft.
-		 *
-		 * ## EXAMPLES
-		 *
-		 *     wp wj migrate-legacy --dry-run
-		 *     wp wj migrate-legacy
-		 *
-		 * @when after_wp_load
-		 */
-		public function migrate_legacy(array $args, array $assoc_args): void {
-			$dry_run = isset($assoc_args['dry-run']);
-			$keep_legacy = isset($assoc_args['keep-legacy']);
-
-			$legacy_posts = get_posts(
-				[
-					'post_type'      => ['ticket_stub', 't_shirt'],
-					'post_status'    => ['publish', 'draft', 'pending', 'private'],
-					'posts_per_page' => -1,
-					'orderby'        => 'date',
-					'order'          => 'ASC',
-				]
-			);
-
-			if (!$legacy_posts) {
-				WP_CLI::success('No legacy ticket stubs or t-shirts were found.');
-				return;
-			}
-
-			$migrated = 0;
-
-			foreach ($legacy_posts as $legacy_post) {
-				$mapped = $this->map_legacy_post($legacy_post);
-
-				if ($dry_run) {
-					WP_CLI::log(sprintf('Would migrate %s (%d) to collection "%s".', $legacy_post->post_title, $legacy_post->ID, $mapped['collection']));
-					continue;
-				}
-
-				$existing = get_posts(
-					[
-						'post_type'      => 'collection_item',
-						'post_status'    => 'any',
-						'posts_per_page' => 1,
-						'meta_query'     => [
-							[
-								'key'   => '_wj_legacy_post_id',
-								'value' => $legacy_post->ID,
-							],
-						],
-					]
-				);
-
-				if ($existing) {
-					WP_CLI::warning(sprintf('Skipping legacy post %d because it already has a migrated counterpart.', $legacy_post->ID));
-					continue;
-				}
-
-				$post_id = wp_insert_post(
-					[
-						'post_type'    => 'collection_item',
-						'post_status'  => $legacy_post->post_status,
-						'post_title'   => $legacy_post->post_title,
-						'post_content' => $legacy_post->post_content,
-						'post_excerpt' => $legacy_post->post_excerpt,
-						'post_date'    => $legacy_post->post_date,
-					]
-				);
-
-				if (is_wp_error($post_id)) {
-					WP_CLI::warning(sprintf('Could not migrate legacy post %d.', $legacy_post->ID));
-					continue;
-				}
-
-				$this->apply_item_data($post_id, $mapped, '');
-				update_post_meta($post_id, '_wj_legacy_post_id', $legacy_post->ID);
-				update_post_meta($post_id, '_wj_legacy_post_type', $legacy_post->post_type);
-
-				$thumbnail_id = get_post_thumbnail_id($legacy_post->ID);
-				if ($thumbnail_id) {
-					set_post_thumbnail($post_id, $thumbnail_id);
-				}
-
-				if (!$keep_legacy) {
-					wp_update_post(
-						[
-							'ID'          => $legacy_post->ID,
-							'post_status' => 'draft',
-						]
-					);
-				}
-
-				$migrated++;
-			}
-
-			if ($dry_run) {
-				WP_CLI::success(sprintf('Dry run complete. %d legacy posts would be migrated.', count($legacy_posts)));
-				return;
-			}
-
-			WP_CLI::success(sprintf('Migrated %d legacy posts.', $migrated));
-		}
-
 		private function apply_item_data(int $post_id, array $data, string $images_base): void {
 			$this->assign_terms($post_id, 'collection', $data['collection'] ?? '');
 			$this->assign_terms($post_id, 'agent', $data['agents'] ?? ($data['artists'] ?? ''));
@@ -430,60 +319,6 @@ if (defined('WP_CLI') && WP_CLI) {
 					update_post_meta($post_id, 'item_gallery_ids', implode(',', $gallery_ids));
 				}
 			}
-		}
-
-		private function map_legacy_post(WP_Post $legacy_post): array {
-			$artists = wp_get_post_terms($legacy_post->ID, 'artist', ['fields' => 'names']);
-			$tags = wp_get_post_terms($legacy_post->ID, 'post_tag', ['fields' => 'names']);
-			$gallery = get_post_meta($legacy_post->ID, 'gallery_ids', true);
-
-			$mapped = [
-				'title'            => $legacy_post->post_title,
-				'content'          => $legacy_post->post_content,
-				'excerpt'          => $legacy_post->post_excerpt,
-				'collection'       => 'ticket_stub' === $legacy_post->post_type ? 'Ticket Stubs & Flyers' : 'T-Shirts',
-				'artists'          => implode('|', $artists ?: []),
-				'venue'            => '',
-				'location'         => '',
-				'subjects'         => implode('|', $tags ?: []),
-				'item_identifier'  => (string) $legacy_post->ID,
-				'item_sort_date'   => '',
-				'item_year'        => '',
-				'item_date_display'=> '',
-				'item_publisher'   => '',
-				'item_condition'   => '',
-				'item_materials'   => '',
-				'item_dimensions'  => '',
-				'item_rights'      => '',
-				'item_source'      => 'Legacy migration',
-				'item_inscription' => '',
-				'item_event_link'  => '',
-				'item_dropbox_path'=> '',
-				'featured_image'   => '',
-				'gallery_images'   => '',
-				'item_gallery_ids' => $gallery ?: '',
-			];
-
-			if ('ticket_stub' === $legacy_post->post_type) {
-				$mapped['venue'] = get_post_meta($legacy_post->ID, 'ticket_venue', true);
-				$mapped['location'] = get_post_meta($legacy_post->ID, 'ticket_location', true);
-				$mapped['item_date_display'] = get_post_meta($legacy_post->ID, 'ticket_date', true);
-				$mapped['item_sort_date'] = wj_derive_sort_date($mapped['item_date_display']);
-				$mapped['item_year'] = $mapped['item_sort_date'] ? (string) wj_get_sort_date_year($mapped['item_sort_date']) : '';
-			}
-
-			if ('t_shirt' === $legacy_post->post_type) {
-				$mapped['item_sort_date'] = wj_derive_sort_date('', (string) get_post_meta($legacy_post->ID, 'shirt_year', true));
-				$mapped['item_year'] = $mapped['item_sort_date'] ? (string) wj_get_sort_date_year($mapped['item_sort_date']) : '';
-				$color = get_post_meta($legacy_post->ID, 'shirt_color', true);
-				if ($color) {
-					$subjects = array_filter(explode('|', $mapped['subjects']));
-					$subjects[] = 'Color: ' . $color;
-					$mapped['subjects'] = implode('|', $subjects);
-				}
-			}
-
-			return $mapped;
 		}
 
 		private function map_omeka_row(array $raw): array {

@@ -318,7 +318,6 @@ Implemented in [inc/importer.php](/home/wjlevay/projects/wjlevay-net/wp/wp-conte
 - `wp wj make-import-template`
 - `wp wj import-items`
 - `wp wj import-omeka`
-- `wp wj migrate-legacy`
 
 These support:
 
@@ -326,7 +325,6 @@ These support:
 - duplicate skipping
 - remote image download
 - Omeka import
-- migration from older custom post types
 
 ### Dropbox Review Workflow
 
@@ -382,7 +380,6 @@ The repository also includes one-off or semi-reusable maintenance scripts for:
 
 - subject normalization
 - item tag cleanup
-- artist/agent Wikidata backfill
 - Yoast setting sync
 - collection data cleanup
 

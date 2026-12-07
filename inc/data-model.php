@@ -83,9 +83,6 @@ const WJ_ITEM_META_UI = [
 	],
 ];
 
-const WJ_ITEM_DATE_SCHEMA_VERSION = 2;
-const WJ_SUBJECT_DEDUP_SCHEMA_VERSION = 1;
-
 function wj_normalize_sort_date(string $raw): string {
 	$value = trim($raw);
 
@@ -207,25 +204,6 @@ function wj_register_content_model(): void {
 		);
 	}
 
-	register_taxonomy(
-		'artist',
-		['collection_item'],
-		[
-			'labels'            => [
-				'name'          => __('Legacy Artists', 'twentytwentyfive-child'),
-				'singular_name' => __('Legacy Artist', 'twentytwentyfive-child'),
-			],
-			'public'            => false,
-			'publicly_queryable'=> false,
-			'show_ui'           => false,
-			'show_admin_column' => false,
-			'show_in_rest'      => false,
-			'rewrite'           => false,
-			'query_var'         => false,
-			'hierarchical'      => false,
-		]
-	);
-
 	foreach (WJ_ITEM_META as $meta_key => $type) {
 		register_post_meta(
 			'collection_item',
@@ -255,51 +233,6 @@ function wj_seed_collection_terms(): void {
 	}
 }
 add_action('init', 'wj_seed_collection_terms', 20);
-
-function wj_backfill_item_date_schema(): void {
-	$stored_version = (int) get_option('wj_item_date_schema_version', 0);
-	if ($stored_version >= WJ_ITEM_DATE_SCHEMA_VERSION) {
-		return;
-	}
-
-	$post_ids = get_posts(
-		[
-			'post_type'      => 'collection_item',
-			'post_status'    => 'any',
-			'posts_per_page' => -1,
-			'fields'         => 'ids',
-		]
-	);
-
-	foreach ($post_ids as $post_id) {
-		$sort_date = (string) get_post_meta($post_id, 'item_sort_date', true);
-		$display_date = (string) get_post_meta($post_id, 'item_date_display', true);
-		$item_year = (string) get_post_meta($post_id, 'item_year', true);
-
-		if (!$sort_date) {
-			$sort_date = wj_derive_sort_date($display_date, $item_year);
-			if ($sort_date) {
-				update_post_meta($post_id, 'item_sort_date', $sort_date);
-			}
-		} else {
-			$normalized = wj_normalize_sort_date($sort_date);
-			if ($normalized && $normalized !== $sort_date) {
-				$sort_date = $normalized;
-				update_post_meta($post_id, 'item_sort_date', $sort_date);
-			}
-		}
-
-		if ($sort_date) {
-			$derived_year = wj_get_sort_date_year($sort_date);
-			if ($derived_year && (int) $item_year !== $derived_year) {
-				update_post_meta($post_id, 'item_year', $derived_year);
-			}
-		}
-	}
-
-	update_option('wj_item_date_schema_version', WJ_ITEM_DATE_SCHEMA_VERSION, false);
-}
-add_action('init', 'wj_backfill_item_date_schema', 30);
 
 /**
  * Query args that order collection items by item_sort_date without dropping undated items.
@@ -371,29 +304,6 @@ function wj_remove_redundant_subject_terms(int $post_id): void {
 
 	wp_set_object_terms($post_id, $filtered_subjects, 'item_tag', false);
 }
-
-function wj_backfill_subject_dedup_schema(): void {
-	$stored_version = (int) get_option('wj_subject_dedup_schema_version', 0);
-	if ($stored_version >= WJ_SUBJECT_DEDUP_SCHEMA_VERSION) {
-		return;
-	}
-
-	$post_ids = get_posts(
-		[
-			'post_type'      => 'collection_item',
-			'post_status'    => 'any',
-			'posts_per_page' => -1,
-			'fields'         => 'ids',
-		]
-	);
-
-	foreach ($post_ids as $post_id) {
-		wj_remove_redundant_subject_terms((int) $post_id);
-	}
-
-	update_option('wj_subject_dedup_schema_version', WJ_SUBJECT_DEDUP_SCHEMA_VERSION, false);
-}
-add_action('init', 'wj_backfill_subject_dedup_schema', 45);
 
 function wj_get_filter_values(): array {
 	$item_year = 0;
