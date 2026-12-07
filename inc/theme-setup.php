@@ -66,6 +66,50 @@ function wj_theme_enqueue_assets(): void {
 }
 add_action('wp_enqueue_scripts', 'wj_theme_enqueue_assets');
 
+/**
+ * Light (Paper & Rust) is the default; a visitor who picks dark mode gets it back on every page.
+ * This runs first in <head> so the stored choice applies before anything paints.
+ */
+function wj_output_color_scheme_preference(): void {
+	echo "<script data-no-optimize=\"1\">try{if(localStorage.getItem('wj-theme')==='dark'){document.documentElement.dataset.wjTheme='dark';}}catch(e){}</script>\n";
+}
+add_action('wp_head', 'wj_output_color_scheme_preference', 1);
+
+function wj_render_theme_toggle(): string {
+	$label = esc_html__('Dark mode', 'twentytwentyfive-child');
+	$moon = '<svg class="wj-theme-toggle__moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+	$sun = '<svg class="wj-theme-toggle__sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+	return sprintf(
+		'<button type="button" class="wj-theme-toggle" data-wj-theme-toggle aria-pressed="false" title="%1$s"><span class="screen-reader-text">%1$s</span>%2$s%3$s</button>',
+		$label,
+		$moon,
+		$sun
+	);
+}
+
+/**
+ * Puts the dark-mode toggle at the end of the header row, after the menu.
+ */
+function wj_add_theme_toggle_to_header(string $content, array $block): string {
+	if ('core/group' !== ($block['blockName'] ?? '')) {
+		return $content;
+	}
+
+	$classes = preg_split('/\s+/', (string) ($block['attrs']['className'] ?? ''));
+	if (!in_array('wj-site-header__inner', $classes, true)) {
+		return $content;
+	}
+
+	$close = strrpos($content, '</div>');
+	if (false === $close) {
+		return $content;
+	}
+
+	return substr_replace($content, wj_render_theme_toggle(), $close, 0);
+}
+add_filter('render_block', 'wj_add_theme_toggle_to_header', 10, 2);
+
 function wj_theme_setup(): void {
 	add_theme_support('post-thumbnails');
 	add_image_size('wj-card', 960, 960, false);

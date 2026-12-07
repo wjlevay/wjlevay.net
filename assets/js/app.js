@@ -244,3 +244,83 @@ document.addEventListener('DOMContentLoaded', () => {
 		});
 	});
 });
+
+/*
+ * Collections page: each rail carries a random sample of its collection. The page is cached, so
+ * reshuffle on every visit: the first few of the new order become the preview cards and the next
+ * ones the "view all" thumbnails, never repeating an item between the two.
+ */
+document.addEventListener('DOMContentLoaded', () => {
+	document.querySelectorAll('[data-wj-shuffle]').forEach((rail) => {
+		const previews = [...rail.querySelectorAll('.wj-collection-preview[data-wj-pool]')];
+		const thumbs = [...rail.querySelectorAll('.wj-collection-thumbs__thumb[data-wj-pool]')];
+		if (previews.length < 2) {
+			return;
+		}
+
+		const previewCount = Number(rail.dataset.wjPreviews) || 3;
+		const thumbCount = Number(rail.dataset.wjThumbs) || 9;
+		const order = previews.map((_, index) => index);
+		for (let i = order.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[order[i], order[j]] = [order[j], order[i]];
+		}
+
+		const tile = rail.querySelector('.wj-collection-thumbs');
+		const grid = rail.querySelector('.wj-collection-thumbs__grid');
+
+		// Positions after the cards go on the tile; a small collection tops it up with the carded ones.
+		const tilePositions = order.map((_, position) => position).slice(previewCount, previewCount + thumbCount);
+		for (let position = 0; tilePositions.length < thumbCount && position < Math.min(previewCount, order.length); position++) {
+			tilePositions.push(position);
+		}
+
+		order.forEach((poolIndex, position) => {
+			const preview = previews[poolIndex];
+			preview.hidden = position >= previewCount;
+			rail.insertBefore(preview, tile);
+		});
+
+		if (grid) {
+			thumbs.forEach((thumb) => {
+				thumb.hidden = true;
+			});
+			tilePositions.forEach((position) => {
+				const thumb = thumbs[order[position]];
+				if (thumb) {
+					thumb.hidden = false;
+					grid.appendChild(thumb);
+				}
+			});
+		}
+	});
+});
+
+/*
+ * Dark mode toggle in the header. The stored choice is applied in <head> (see theme-setup.php);
+ * this keeps the button in step and saves a new choice.
+ */
+document.addEventListener('DOMContentLoaded', () => {
+	const root = document.documentElement;
+	document.querySelectorAll('[data-wj-theme-toggle]').forEach((button) => {
+		const sync = () => {
+			button.setAttribute('aria-pressed', 'dark' === root.dataset.wjTheme ? 'true' : 'false');
+		};
+		sync();
+
+		button.addEventListener('click', () => {
+			const dark = 'dark' !== root.dataset.wjTheme;
+			if (dark) {
+				root.dataset.wjTheme = 'dark';
+			} else {
+				delete root.dataset.wjTheme;
+			}
+			try {
+				window.localStorage.setItem('wj-theme', dark ? 'dark' : 'light');
+			} catch (error) {
+				// Private browsing can refuse storage; the choice then lasts for this page only.
+			}
+			sync();
+		});
+	});
+});

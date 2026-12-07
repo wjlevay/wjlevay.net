@@ -494,11 +494,58 @@ function wj_render_item_navigation(int $post_id): string {
 	return (string) ob_get_clean();
 }
 
+/**
+ * Random sample of a collection's items that have an image, for the collections page.
+ *
+ * The page is cached whole, so this order is only the starting point: app.js reshuffles the
+ * sample on every visit (see initCollectionShuffle).
+ */
+function wj_get_collection_sample(int $term_id, int $limit): array {
+	return get_posts(
+		[
+			'post_type'              => 'collection_item',
+			'post_status'            => 'publish',
+			'posts_per_page'         => $limit,
+			'orderby'                => 'rand',
+			'ignore_sticky_posts'    => true,
+			'no_found_rows'          => true,
+			'update_post_term_cache' => true,
+			'meta_query'             => [
+				[
+					'key'     => '_thumbnail_id',
+					'compare' => 'EXISTS',
+				],
+			],
+			'tax_query'              => [
+				[
+					'taxonomy' => 'collection',
+					'field'    => 'term_id',
+					'terms'    => [$term_id],
+				],
+			],
+		]
+	);
+}
+
+/**
+ * Which positions in a shuffled sample go on the thumbnail tile: those after the preview cards,
+ * topped up with the carded ones when the sample is too small to fill it. app.js mirrors this.
+ */
+function wj_collection_thumb_indexes(int $pool, int $preview_count, int $thumb_count): array {
+	$indexes = $pool > $preview_count ? range($preview_count, $pool - 1) : [];
+	$indexes = array_slice($indexes, 0, $thumb_count);
+	for ($i = 0; count($indexes) < $thumb_count && $i < min($preview_count, $pool); $i++) {
+		$indexes[] = $i;
+	}
+
+	return $indexes;
+}
+
 function wj_render_collections_index(): string {
 	$terms = get_terms(
 		[
 			'taxonomy'   => 'collection',
-			'hide_empty' => false,
+			'hide_empty' => true,
 			'parent'     => 0,
 			'orderby'    => 'count',
 			'order'      => 'DESC',
@@ -509,24 +556,47 @@ function wj_render_collections_index(): string {
 		return '';
 	}
 
+	// Cards shown per collection, thumbnails on the "view all" tile, and how many items the
+	// browser can draw both from when it reshuffles.
+	$preview_count = 3;
+	$thumb_count = 9;
+	$pool_size = 24;
+
+	$items_archive = get_post_type_archive_link('collection_item');
+	$total_items = (int) wp_count_posts('collection_item')->publish;
+	$browse_url = wj_get_current_browse_url();
+
 	ob_start();
 	?>
 	<div class="wj-collection-sections">
-		<?php $items_archive = get_post_type_archive_link('collection_item'); ?>
 		<?php if ($items_archive) : ?>
-			<div class="wj-collections-all-items">
-				<div class="wj-collections-all-items__copy">
-					<p class="wj-eyebrow"><?php esc_html_e('Browse Across Everything', 'twentytwentyfive-child'); ?></p>
-					<h2><?php esc_html_e('All items', 'twentytwentyfive-child'); ?></h2>
-					<p><?php esc_html_e('Search and filter across all collections from one place.', 'twentytwentyfive-child'); ?></p>
+			<form class="wj-collections-search" role="search" action="<?php echo esc_url($items_archive); ?>" method="get">
+				<label class="wj-collections-search__label" for="wj-collections-search-input">
+					<?php
+					/* translators: %s: number of items across all collections. */
+					echo esc_html(sprintf(__('Search all %s items', 'twentytwentyfive-child'), number_format_i18n($total_items)));
+					?>
+				</label>
+				<div class="wj-collections-search__field">
+					<input id="wj-collections-search-input" type="search" name="s" placeholder="<?php esc_attr_e('Band, venue, city, year, design…', 'twentytwentyfive-child'); ?>">
+					<button type="submit"><?php esc_html_e('Search', 'twentytwentyfive-child'); ?></button>
 				</div>
-				<a class="wj-collections-all-items__link" href="<?php echo esc_url($items_archive); ?>"><?php esc_html_e('Browse all items', 'twentytwentyfive-child'); ?></a>
-			</div>
+				<a class="wj-collections-search__browse" href="<?php echo esc_url($items_archive); ?>"><?php esc_html_e('or browse everything', 'twentytwentyfive-child'); ?></a>
+			</form>
 		<?php endif; ?>
+
 		<?php foreach ($terms as $term) : ?>
 			<?php
 			$link = get_term_link($term);
+			if (is_wp_error($link)) {
+				continue;
+			}
 			$count = (int) $term->count;
+			$count_label = sprintf(
+				/* translators: %s: number of items. */
+				_n('%s item', '%s items', $count, 'twentytwentyfive-child'),
+				number_format_i18n($count)
+			);
 			$preview_filters = [
 				'search'     => '',
 				'agent'      => '',
@@ -538,67 +608,57 @@ function wj_render_collections_index(): string {
 				'year'       => 0,
 				'sort'       => 'date_desc',
 			];
-			$browse_url = wj_get_current_browse_url();
-			$items = get_posts(
-				[
-					'post_type'              => 'collection_item',
-					'post_status'            => 'publish',
-					'posts_per_page'         => 3,
-					'ignore_sticky_posts'    => true,
-					'no_found_rows'          => true,
-					'update_post_meta_cache' => false,
-					'update_post_term_cache' => true,
-					...wj_sort_date_order_args('DESC'),
-					'tax_query'              => [
-						[
-							'taxonomy' => 'collection',
-							'field'    => 'term_id',
-							'terms'    => [$term->term_id],
-						],
-					],
-				]
-			);
+			$items = wj_get_collection_sample((int) $term->term_id, $pool_size);
+			$pool = count($items);
+			// The tile shows items not already on a card; a small collection repeats the carded ones.
+			$thumb_indexes = wj_collection_thumb_indexes($pool, $preview_count, $thumb_count);
 			?>
-			<section class="wj-collection-section">
+			<section class="wj-collection-section" aria-labelledby="wj-collection-<?php echo esc_attr($term->slug); ?>">
 				<div class="wj-collection-section__header">
 					<div class="wj-collection-section__intro">
-						<p class="wj-eyebrow"><?php esc_html_e('Collection', 'twentytwentyfive-child'); ?></p>
-						<h2><a href="<?php echo esc_url($link); ?>"><?php echo esc_html($term->name); ?></a></h2>
+						<p class="wj-eyebrow"><?php echo esc_html($count_label); ?></p>
+						<h2 id="wj-collection-<?php echo esc_attr($term->slug); ?>"><a href="<?php echo esc_url($link); ?>"><?php echo esc_html($term->name); ?></a></h2>
 					</div>
-					<div class="wj-collection-section__meta">
-						<p class="wj-card-meta">
-							<span class="wj-card-meta__count"><?php echo esc_html((string) $count); ?></span>
-							<span class="wj-card-meta__label"><?php echo esc_html(_n('item', 'items', $count, 'twentytwentyfive-child')); ?></span>
-						</p>
-						<a class="wj-collection-section__link" href="<?php echo esc_url($link); ?>"><?php esc_html_e('View collection', 'twentytwentyfive-child'); ?></a>
-					</div>
+					<a class="wj-collection-section__link" href="<?php echo esc_url($link); ?>">
+						<?php esc_html_e('View all', 'twentytwentyfive-child'); ?>
+						<span class="screen-reader-text"><?php echo esc_html($term->name); ?></span>
+					</a>
 				</div>
 
-				<div class="wj-collection-rail" aria-label="<?php echo esc_attr(sprintf(__('Preview items from %s', 'twentytwentyfive-child'), $term->name)); ?>">
-					<?php foreach ($items as $post) : ?>
+				<div class="wj-collection-rail" data-wj-shuffle data-wj-previews="<?php echo esc_attr((string) $preview_count); ?>" data-wj-thumbs="<?php echo esc_attr((string) $thumb_count); ?>">
+					<?php foreach ($items as $index => $post) : ?>
 						<?php
 						setup_postdata($post);
 						$post_id = (int) $post->ID;
+						$item_url = wj_get_item_permalink_with_context($post_id, $preview_filters, $browse_url);
 						?>
-						<article class="wj-collection-preview">
-							<a class="wj-collection-preview__image" href="<?php echo esc_url(wj_get_item_permalink_with_context($post_id, $preview_filters, $browse_url)); ?>">
-								<?php
-								if (has_post_thumbnail($post_id)) {
-									echo get_the_post_thumbnail($post_id, 'wj-card');
-								}
-								?>
+						<article class="wj-collection-preview" data-wj-pool="<?php echo esc_attr((string) $index); ?>"<?php echo $index >= $preview_count ? ' hidden' : ''; ?>>
+							<a class="wj-collection-preview__image" href="<?php echo esc_url($item_url); ?>" tabindex="-1" aria-hidden="true">
+								<?php echo get_the_post_thumbnail($post_id, 'wj-card', ['loading' => 'lazy', 'sizes' => '(max-width: 640px) 78vw, (max-width: 900px) 45vw, 22vw']); ?>
 							</a>
 							<div class="wj-collection-preview__body">
-								<h3><a href="<?php echo esc_url(wj_get_item_permalink_with_context($post_id, $preview_filters, $browse_url)); ?>"><?php echo esc_html(get_the_title($post_id)); ?></a></h3>
+								<h3><a href="<?php echo esc_url($item_url); ?>"><?php echo esc_html(get_the_title($post_id)); ?></a></h3>
 								<?php echo wj_render_item_card_meta(); ?>
 							</div>
 						</article>
 					<?php endforeach; ?>
 					<?php wp_reset_postdata(); ?>
 
-					<a class="wj-collection-preview wj-collection-preview--more" href="<?php echo esc_url($link); ?>">
-						<span class="wj-collection-preview__more-copy"><?php esc_html_e('Browse the full collection', 'twentytwentyfive-child'); ?></span>
-						<span class="wj-collection-preview__more-action"><?php esc_html_e('View all', 'twentytwentyfive-child'); ?></span>
+					<a class="wj-collection-thumbs" href="<?php echo esc_url($link); ?>">
+						<span class="wj-collection-thumbs__grid" aria-hidden="true">
+							<?php foreach ($items as $index => $post) : ?>
+								<span class="wj-collection-thumbs__thumb" data-wj-pool="<?php echo esc_attr((string) $index); ?>"<?php echo in_array($index, $thumb_indexes, true) ? '' : ' hidden'; ?>>
+									<?php echo wp_get_attachment_image((int) get_post_thumbnail_id($post), 'wj-thumb', false, ['alt' => '', 'loading' => 'lazy', 'sizes' => '120px']); ?>
+								</span>
+							<?php endforeach; ?>
+						</span>
+						<span class="wj-collection-thumbs__label">
+							<span class="wj-collection-thumbs__count"><?php echo esc_html($count_label); ?></span>
+							<span class="wj-collection-thumbs__action">
+								<?php esc_html_e('View all', 'twentytwentyfive-child'); ?>
+								<span class="screen-reader-text"><?php echo esc_html($term->name); ?></span>
+							</span>
+						</span>
 					</a>
 				</div>
 			</section>
